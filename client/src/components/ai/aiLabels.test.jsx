@@ -62,6 +62,16 @@ describe('ErrorInsights labelling', () => {
     expect(screen.getByText('Stray ` in a log line')).toBeInTheDocument();
   });
 
+  it('says when the input came from an app rather than a person', () => {
+    const { rerender } = render(<ErrorInsights insights={{ ...insights, source: 'claude' }} fromApp />);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'The input came from a crash report sent by an app, not from a person on the team.'
+    );
+
+    rerender(<ErrorInsights insights={{ ...insights, source: 'claude' }} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('shows a skeleton while loading and nothing without insights', () => {
     const { container, rerender } = render(<ErrorInsights isLoading />);
     expect(container.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
@@ -95,6 +105,15 @@ describe('GitPatchModal', () => {
 
     expect(screen.getByText('+good')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Copy Git Patch/ })).toBeInTheDocument();
+  });
+
+  it('labels a patch built from app crash data, and asks for review either way', () => {
+    const patch = { diff: '+good', source: 'claude', explanation: 'Fix' };
+    const { rerender } = render(<GitPatchModal patch={patch} onClose={() => {}} fromApp />);
+    expect(screen.getByRole('note')).toHaveTextContent('Generated from crash data sent by an app. Review before applying.');
+
+    rerender(<GitPatchModal patch={patch} onClose={() => {}} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Generated from the text of this bug report. Review before applying.');
   });
 });
 

@@ -448,6 +448,7 @@ function BugDetailView() {
               insights={bug.aiInsights}
               analyzedAt={bug.aiInsights?.analyzedAt}
               isLoading={aiLoading || analysisPending}
+              fromApp={sdk}
             />
           )}
 
@@ -475,6 +476,7 @@ function BugDetailView() {
           onClose={() => setGitPatch(null)}
           onRegenerate={canEdit ? generatePatch : undefined}
           regenerating={patchLoading}
+          fromApp={sdk}
         />
       )}
 

@@ -145,6 +145,12 @@ patch generation returns nothing at all rather than an invented diff: a
 plausible-looking fake patch is worse than none. See
 [`ai.service.js`](server/services/ai.service.js).
 
+**Prompt injection is reduced, not solved.** Anyone who can make an app throw
+writes the crash text Claude reads. Prompts carry that text in delimited blocks
+marked as untrusted data, replies must pass a JSON schema, and patches are never
+applied automatically, but a crafted report can still mislead the model
+([details](docs/ARCHITECTURE.md#engineering-decisions)).
+
 The rest of the decisions, the architecture diagram and the known limitations
 are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

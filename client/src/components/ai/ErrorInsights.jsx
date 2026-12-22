@@ -35,7 +35,9 @@ function TextWithCode({ text }) {
   });
 }
 
-export default function ErrorInsights({ insights, analyzedAt, isLoading }) {
+// `fromApp` marks a bug filed by the SDK: its crash text was written by
+// whatever made the app throw, not by anyone on the team.
+export default function ErrorInsights({ insights, analyzedAt, isLoading, fromApp = false }) {
   if (isLoading) {
     return (
       <div className="glass-card p-6 space-y-4">
@@ -99,6 +101,13 @@ export default function ErrorInsights({ insights, analyzedAt, isLoading }) {
             The error log was edited after this analysis ran, so it may describe the old log. Run AI Analyze again
             for a current result.
           </span>
+        </div>
+      )}
+
+      {fromApp && (
+        <div role="note" className="flex items-start gap-2 p-3 mb-4 rounded-lg bg-track border border-border text-xs text-muted">
+          <Info size={14} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <span>The input came from a crash report sent by an app, not from a person on the team.</span>
         </div>
       )}
 

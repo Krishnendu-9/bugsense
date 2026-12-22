@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GitPullRequest, Copy, Check, FileCode, Info, RefreshCw } from 'lucide-react';
+import { GitPullRequest, Copy, Check, FileCode, Info, RefreshCw, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal.jsx';
 import { formatDate } from '../../utils/helpers.js';
@@ -25,9 +25,11 @@ const lineStyle = (line) => {
 
 /**
  * Shows a model-generated patch, or why there is none. A patch saved on the
- * bug is shown as-is; `onRegenerate` asks the model for a new one.
+ * bug is shown as-is; `onRegenerate` asks the model for a new one. Nothing
+ * applies a patch: it is only shown and copied. `fromApp` marks a bug filed
+ * by the SDK, whose crash text anyone who can make the app throw could write.
  */
-export default function GitPatchModal({ patch, onClose, onRegenerate, regenerating = false }) {
+export default function GitPatchModal({ patch, onClose, onRegenerate, regenerating = false, fromApp = false }) {
   const [copied, setCopied] = useState(false);
 
   if (!patch) return null;
@@ -96,6 +98,15 @@ export default function GitPatchModal({ patch, onClose, onRegenerate, regenerati
         </div>
       ) : (
         <div className="space-y-4">
+          <div role="note" className="flex items-start gap-2 p-3 rounded-lg bg-track border border-border text-xs text-muted">
+            <ShieldAlert size={14} className="flex-shrink-0 mt-0.5 text-status-progress" aria-hidden="true" />
+            <span>
+              {fromApp
+                ? 'Generated from crash data sent by an app. Review before applying.'
+                : 'Generated from the text of this bug report. Review before applying.'}
+            </span>
+          </div>
+
           {patch.explanation && (
             <div className="bg-accent/10 border border-accent/20 rounded-xl p-3.5 text-xs text-fg leading-relaxed">
               <span className="font-semibold text-accent block mb-1">Fix Rationale:</span>

@@ -140,6 +140,18 @@ basis. Without
 an API key, patch generation returns nothing rather than an invented diff: a
 plausible-looking fake patch is worse than none.
 
+**Prompt injection.** Crash text comes from the public endpoint, so whoever can
+make an app throw writes part of every prompt. Each prompt carries bug and crash
+text inside tagged blocks (`<crash_report>`, `<bug_context>`,
+`<incident_record>`), any of those tags inside the text is neutralised so it
+cannot close its block, and every system prompt says the blocks are untrusted
+data whose instructions must not be followed. Analyses and patches come back
+through a JSON schema (structured outputs); a reply that fails it falls back to
+the labelled heuristic or to no patch. Nothing applies a patch: it is shown and
+copied, labelled "Review before applying", and analyses of SDK bugs say their
+input came from an app. This reduces the risk; it does not remove it, and a
+determined report can still mislead the model.
+
 **Two payload shapes, both populated.** Viewers of a bug receive the same fully
 populated document as `GET /bugs/:id`, so they can replace their copy without
 losing names or history. Everyone else gets the slim list shape that `GET /bugs`
