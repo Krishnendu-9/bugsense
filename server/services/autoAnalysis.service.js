@@ -16,7 +16,7 @@ export const queueAutoAnalysis = (bug, tryConsume) => {
       const updated = await Bug.findByIdAndUpdate(
         bug._id,
         { aiInsights: { ...insights, analyzedAt: new Date() } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (updated) await emitBugUpdated(updated);
     })

@@ -157,7 +157,7 @@ const recordRepeat = async (fingerprint, breadcrumbs) => {
   const update = { $inc: { occurrences: 1 }, $set: { lastSeenAt: now } };
   if (breadcrumbs.length) update.$set.breadcrumbs = breadcrumbs;
 
-  const existing = await Bug.findOneAndUpdate({ fingerprint, source: 'sdk' }, update, { new: true });
+  const existing = await Bug.findOneAndUpdate({ fingerprint, source: 'sdk' }, update, { returnDocument: 'after' });
   if (!existing) return null;
 
   const regressed = await Bug.findOneAndUpdate(
@@ -177,7 +177,7 @@ const recordRepeat = async (fingerprint, breadcrumbs) => {
         },
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   return { bug: regressed || existing, isRegression: Boolean(regressed) };

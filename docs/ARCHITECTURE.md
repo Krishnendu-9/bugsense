@@ -203,12 +203,56 @@ tests run the real middleware stack against an in-memory MongoDB.
   them would mean recording arrivals, e.g. a per-incident daily bucket
   incremented alongside `occurrences`, and would only cover crashes received
   after that change.
-- **Dependency advisories (reviewed 2026-11-05).** `npm audit --omit=dev` is
+- **Dependency advisories (reviewed 2026-12-23).** `npm audit --omit=dev` is
   clean in `server/`. The full audit reports 2 moderate dev-only entries there,
-  both the same **minimatch** advisory through nodemon, and 2 low entries in
-  `client/`, both the same root advisory; both are accepted below. CI runs
-  `npm audit` on every push and
-  weekly; see `.github/workflows/ci.yml` for the thresholds.
+  both from **minimatch** through nodemon, and 2 low entries in `client/`, both
+  the same root advisory; both are accepted below. CI runs `npm audit` on every
+  push and weekly; see `.github/workflows/ci.yml` for the thresholds.
+  - *Fixed on 2026-12-23*, after the weekly runs from 16 November failed on an
+    unchanged lockfile:
+    - **mongoose** 8.24.4 to 9.13.6 and **mongodb** 6.20.0 to 7.9.1 (critical),
+      a major upgrade. The driver advisories (SRV records that can point the
+      connection outside the expected domain, replies from another operation
+      returned after a timeout, an OIDC host-allowlist bypass) are fixed only
+      in driver 7.8 and 7.9, and Mongoose 8 stays on driver 6.x. Two were
+      reachable: the SRV one with a `mongodb+srv://` `MONGO_URI`, as Atlas
+      gives, and an attacker who can answer its DNS lookups; the timeout one
+      because the bug list sets `maxTimeMS`. BugSense does not use OIDC. The
+      Mongoose advisories need `sanitizeFilter`, `sanitizeProjection`,
+      discriminators or `Schema.virtual()`, none of which BugSense uses. The
+      code changes: the User password hook no longer takes `next`, which
+      Mongoose 9 removed from pre middleware, and `findOneAndUpdate` passes
+      `returnDocument: 'after'` instead of the deprecated `new: true`.
+      **mongodb-memory-server** moves to 12.1.0 for the same driver, and now
+      downloads MongoDB 8.3.16 for the tests; the Compose stack stays on
+      `mongo:7.0`, which driver 7.9 supports.
+    - Server runtime, within existing ranges: **engine.io** 6.6.13 and **ws**
+      8.23.4 (high, DoS through an unhandled upgrade error, memory exhaustion,
+      and unbounded automatic pongs). These were reachable: the Socket.io
+      endpoint is public. Not reachable: **sanitize-html** 2.19.0 (moderate, a
+      SMIL `attributeName` XSS that needs the `svg` elements our allowlist
+      strips), **domutils** 4.1.2 (high, CPU and stack exhaustion in its DOM
+      helpers; sanitize-html uses only htmlparser2's streaming `Parser`) and
+      **semver** 7.8.6 (moderate, ReDoS; jsonwebtoken parses only Node's own
+      version string with it).
+    - Client runtime, not reachable in the browser bundle: **react-router**
+      7.18.8 (high, both in server rendering and the turbo-stream decoder;
+      BugSense is a client-only `BrowserRouter` app), **dompurify** 3.5.2
+      (high, needs `SAFE_FOR_TEMPLATES`, which our config does not set),
+      **axios** 1.23.0 (high, in the `fetch` adapter's signal cleanup; the
+      browser uses the XHR adapter) and **ws** 8.23.4 (the browser build of
+      engine.io-client uses the native `WebSocket`).
+    - Client runtime, by an `overrides` entry: **parse5** 8.1.1 (high, DoS).
+      It came in through the copy of jsdom 26 that fabric lists as an optional
+      dependency for its Node entry point, `fabric/node`. The app imports only
+      the browser entry, so the code never ran, but the runtime audit gate
+      counts it. fabric 7.4.0, the latest, still asks for jsdom `^26`, so
+      `"fabric": { "jsdom": "^29.1.1" }` points it at the jsdom the tests
+      already use, which brings parse5 8.1.1.
+    - Dev-only: **vite** 8.4.5 (critical, remote code execution through a
+      network-exposed dev server), **cross-spawn** 7.1.2 in both packages
+      (critical, command injection on Windows) and **postcss-selector-parser**
+      6.1.6 (moderate, CPU exhaustion).
   - *Fixed on 2026-11-05*, by `npm audit fix` within existing semver ranges,
     after the weekly run of 2 November failed on an unchanged lockfile:
     - Server runtime: **qs** 6.16.2 (moderate, an uncaught TypeError (DoS) in
@@ -287,11 +331,12 @@ tests run the real middleware stack against an in-memory MongoDB.
       react-quill-new to 3.7.0, which resolves quill 2.0.2, whose formula and
       video `html()` are identical. It leaves the listed range without fixing
       anything.
-  - *Accepted on 2026-11-05.* **minimatch** 10.2.6 (moderate, DoS through
-    globparts amplification, GHSA-g3hv-75wg-m249), dev-only, through nodemon:
-    2 entries.
-    - No upgrade path: the fix is in minimatch 11.0.1, but nodemon 3.1.14, the
-      latest, requires `^10.2.1`. The only way to clear it is a downgrade:
+  - *Accepted on 2026-11-05, re-checked on 2026-12-23.* **minimatch** 10.2.6
+    (moderate, DoS through globparts amplification, GHSA-g3hv-75wg-m249, and
+    since December `minimatch.escape()` output that matches more or less than
+    its input, GHSA-c859-jr93-m5j4), dev-only, through nodemon: 2 entries.
+    - No upgrade path: the fixes are in minimatch 11.0.1 and 11.0.8, but
+      nodemon 3.1.14, the latest, requires `^10.2.1`. The only way to clear it is a downgrade:
       nodemon 3.1.11 (November 2025) depends on minimatch 3.x, outside the
       affected range. Pinning a dev tool to an older release to clear a
       dev-only advisory is not worth it.
