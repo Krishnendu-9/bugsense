@@ -14,6 +14,12 @@ happen, records the last fifteen things the user did before each one, and
 collapses identical stack traces into a single incident with an occurrence
 counter.
 
+**Grouping is measured, not claimed.** A blind, pre-registered evaluation on 748
+captured crash reports found that v1 kept identical repeats together (10 of 10)
+but grouped only 29% of same-bug pairs across builds and browsers, which is why
+the key was redesigned ([results](docs/fingerprint-results.md),
+[corpus and harness](https://github.com/Krishnendu-9/bugsense-eval)).
+
 Reports from people and reports from machines land in the same triage flow: the
 same statuses and assignees, the same real-time Kanban board, the same audit
 trail, the same Discord and Slack alerts. Claude suggests a likely cause and fix
