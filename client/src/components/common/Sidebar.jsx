@@ -30,7 +30,8 @@ const navSections = [
     items: [
       { to: '/metrics', icon: Activity, label: 'Metrics', roles: STAFF },
       { to: '/audit', icon: Shield, label: 'Audit log', roles: STAFF },
-      { to: '/ai', icon: Cpu, label: 'AI analyzer' },
+      // Analyses any pasted text, so the server keeps it to staff.
+      { to: '/ai', icon: Cpu, label: 'AI analyzer', roles: STAFF },
       // The sandbox creates real bugs, so it is staff-only like the pages above.
       { to: '/sdk-demo', icon: Terminal, label: 'SDK sandbox', roles: STAFF },
     ],

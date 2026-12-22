@@ -20,6 +20,8 @@ describe('Sidebar', () => {
     expect(within(nav).queryByRole('link', { name: 'Metrics' })).not.toBeInTheDocument();
     // Its buttons file real SDK bugs.
     expect(within(nav).queryByRole('link', { name: 'SDK sandbox' })).not.toBeInTheDocument();
+    // It analyses any pasted text, which the server keeps to staff.
+    expect(within(nav).queryByRole('link', { name: 'AI analyzer' })).not.toBeInTheDocument();
   });
 
   it('shows staff-only pages to developers', () => {
@@ -28,6 +30,7 @@ describe('Sidebar', () => {
 
     expect(within(nav).getByRole('link', { name: 'Audit log' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Metrics' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'AI analyzer' })).toBeInTheDocument();
   });
 
   it('uses one noun and offers no report entry of its own', () => {

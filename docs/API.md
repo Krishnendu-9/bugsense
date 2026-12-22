@@ -44,11 +44,11 @@ Uploads must be PNG, JPEG, GIF or WebP up to 5 MB, and their content must match:
 
 | Method | Endpoint | Body | Returns | Auth |
 |--------|----------|------|---------|------|
-| POST | `/analyze` | `{ errorLog, bugContext? }` or `{ bugId }` | `{ possibleCause, suggestedFix, source }` | Bearer |
-| POST | `/generate-patch` | `{ errorLog?, bugDescription?, steps? }` or `{ bugId }` | `{ diff, explanation, source, generatedAt }` | Bearer |
+| POST | `/analyze` | `{ errorLog, bugContext? }` or `{ bugId }` | `{ possibleCause, suggestedFix, source }` | Staff; with `bugId`, also the bug reporter |
+| POST | `/generate-patch` | `{ errorLog?, bugDescription?, steps? }` or `{ bugId }` | `{ diff, explanation, source, generatedAt }` | Staff; with `bugId`, also the bug reporter |
 | POST | `/post-mortem` | `{ bugId }` | `{ markdown, source, generatedAt }` | Bug reporter / Staff |
 
-`source` says what produced the result: `claude`, or without an API key (or when the model call fails, is declined or is cut off) `heuristic` (analysis), `template` (post-mortem) or `unavailable` (patch — the `diff` is empty). With `bugId`, the bug's own stored log, description and steps are used, any of those fields in the body are ignored, and the call requires permission to edit the bug. What is then saved on the bug differs: an analysis is always saved (as `aiInsights`, whatever its `source`), a patch only when its `source` is `claude` (as `gitPatch`), and a post-mortem never. The AI routes are rate limited per account (50 calls per 15 minutes).
+`source` says what produced the result: `claude`, or without an API key (or when the model call fails, is declined or is cut off) `heuristic` (analysis), `template` (post-mortem) or `unavailable` (patch — the `diff` is empty). With `bugId`, the bug's own stored log, description and steps are used, any of those fields in the body are ignored, and the call requires permission to edit the bug. What is then saved on the bug differs: an analysis is always saved (as `aiInsights`, whatever its `source`), a patch only when its `source` is `claude` (as `gitPatch`), and a post-mortem never. Without `bugId` the call works on request text alone, and only staff may make it. The AI routes are rate limited per account (50 calls per 15 minutes), and calls that reach the model share a daily cap across all accounts (`INTERACTIVE_AI_DAILY_BUDGET`; 429 when it is reached).
 
 ## Users `/api/users`
 

@@ -36,7 +36,8 @@ export default function App() {
           <Route path="/board" element={<KanbanBoard />} />
           <Route path="/bugs/:id" element={<BugDetail />} />
           <Route path="/report" element={<ReportBug />} />
-          <Route path="/ai" element={<AIAnalyzer />} />
+          {/* Staff only: it analyses any pasted text, a paid model call each time. */}
+          <Route path="/ai" element={<RoleRoute roles={STAFF}><AIAnalyzer /></RoleRoute>} />
           <Route path="/metrics" element={<RoleRoute roles={STAFF}><SystemMetrics /></RoleRoute>} />
           <Route path="/audit" element={<RoleRoute roles={STAFF}><AuditTrail /></RoleRoute>} />
           {/* Staff only: every button in the sandbox files a real SDK bug. */}

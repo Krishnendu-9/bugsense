@@ -249,10 +249,21 @@ describe('bug permissions and validation', () => {
   it('labels offline analysis as heuristic', async () => {
     const res = await request
       .post('/api/ai/analyze')
-      .set(auth(reporter))
+      .set(auth(developer))
       .send({ errorLog: 'TypeError: Cannot read properties of undefined' });
     assert.equal(res.status, 200);
     assert.equal(res.body.source, 'heuristic');
+  });
+
+  it('keeps one-off analysis and patches of arbitrary text to staff', async () => {
+    for (const path of ['/api/ai/analyze', '/api/ai/generate-patch']) {
+      const res = await request.post(path).set(auth(reporter)).send({ errorLog: 'TypeError: x is undefined' });
+      assert.equal(res.status, 403, path);
+      assert.match(res.body.message, /limited to developers and admins/, path);
+    }
+    // A reporter can still analyse their own saved bug.
+    const bug = (await createBug(reporter, { errorLog: 'TypeError: x is undefined' })).body;
+    assert.equal((await request.post('/api/ai/analyze').set(auth(reporter)).send({ bugId: bug._id })).status, 200);
   });
 
   it('never invents a patch when the AI is unavailable', async () => {
@@ -1346,7 +1357,8 @@ describe('AI on a saved bug', () => {
       stop_reason: 'end_turn',
       content: [{ type: 'text', text: JSON.stringify({ diff, explanation: 'Guard the access.' }) }],
     });
-    const patch = (body) => request.post('/api/ai/generate-patch').set(auth(reporter)).send(body);
+    // A reporter may patch their own bug; a one-off from request text is staff-only.
+    const patch = (body) => request.post('/api/ai/generate-patch').set(auth(body.bugId ? reporter : developer)).send(body);
 
     it('generates a saved bug\'s patch from its stored data, never from text in the request', async () => {
       process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
@@ -1440,6 +1452,38 @@ describe('AI on a saved bug', () => {
       }
       assert.match(sent, /^7$/m, 'non-string steps are sent as text');
       assert.equal(await patchedBugs(), before, 'a patch with no bugId is saved on no bug');
+    });
+
+    it('refuses model calls past the daily cap, and charges nothing without a key', async () => {
+      const savedCap = process.env.INTERACTIVE_AI_DAILY_BUDGET;
+      process.env.INTERACTIVE_AI_DAILY_BUDGET = '0';
+      try {
+        process.env.ANTHROPIC_API_KEY = 'test-key-not-used';
+        requests = [];
+        const bug = (await createBug(reporter, { errorLog: 'TypeError: capped' })).body;
+        requests = []; // filing queued a background analysis, which has its own budget
+
+        const calls = [
+          request.post('/api/ai/analyze').set(auth(developer)).send({ errorLog: 'TypeError: capped' }),
+          request.post('/api/ai/analyze').set(auth(reporter)).send({ bugId: bug._id }),
+          request.post('/api/ai/generate-patch').set(auth(reporter)).send({ bugId: bug._id }),
+          request.post('/api/ai/post-mortem').set(auth(reporter)).send({ bugId: bug._id }),
+        ];
+        for (const res of await Promise.all(calls)) {
+          assert.equal(res.status, 429);
+          assert.match(res.body.message, /daily limit on AI calls/);
+        }
+        assert.equal(requests.length, 0, 'no capped call reached the model');
+
+        // Without a key nothing is spent, so the heuristic still answers.
+        delete process.env.ANTHROPIC_API_KEY;
+        const offline = await request.post('/api/ai/analyze').set(auth(developer)).send({ errorLog: 'TypeError: capped' });
+        assert.equal(offline.status, 200);
+        assert.equal(offline.body.source, 'heuristic');
+      } finally {
+        if (savedCap === undefined) delete process.env.INTERACTIVE_AI_DAILY_BUDGET;
+        else process.env.INTERACTIVE_AI_DAILY_BUDGET = savedCap;
+      }
     });
   });
 });

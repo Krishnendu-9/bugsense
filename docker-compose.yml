@@ -55,6 +55,7 @@ services:
       - TELEMETRY_ALLOWED_ORIGINS=${TELEMETRY_ALLOWED_ORIGINS:-}
       - TELEMETRY_AI_HOURLY_BUDGET=${TELEMETRY_AI_HOURLY_BUDGET:-20}
       - REPORT_AI_HOURLY_BUDGET=${REPORT_AI_HOURLY_BUDGET:-100}
+      - INTERACTIVE_AI_DAILY_BUDGET=${INTERACTIVE_AI_DAILY_BUDGET:-200}
       # Local demo: visitors may sign up as developers (production default: no).
       - ALLOW_DEVELOPER_SIGNUP=${ALLOW_DEVELOPER_SIGNUP:-true}
       # Lets `npm run seed` create the demo accounts (published password) even
