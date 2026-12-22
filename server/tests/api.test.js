@@ -8,6 +8,7 @@ import { startTestServer, stopTestServer, createUser, Bug } from './helpers.js';
 import { getPrimaryClientUrl } from '../utils/clientOrigins.js';
 import { generateFingerprintV2 } from '../utils/fingerprint.util.js';
 import { setAIClientForTests } from '../services/ai.service.js';
+import { resetNewBugCapForTests } from '../utils/ingestCap.js';
 
 let server;
 let port;
@@ -908,6 +909,61 @@ describe('telemetry', () => {
     assert.equal(end.duplicatesMerged - start.duplicatesMerged, 2);
     assert.equal(end.duplicatesMerged, end.sdkCrashesReceived - end.sdkIncidents);
     assert.equal(typeof end.dedupRate, 'number');
+  });
+
+  it('caps new SDK bugs per project and overall each day, but keeps counting repeats', async () => {
+    const saved = {
+      perProject: process.env.TELEMETRY_NEW_BUGS_PER_PROJECT_DAILY,
+      total: process.env.TELEMETRY_NEW_BUGS_DAILY,
+    };
+    const restore = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value));
+    const metrics = async () => (await request.get('/api/health/metrics').set(auth(developer))).body.telemetry;
+    // Words, not numbers: the fingerprint strips digits, so "crash 1" and
+    // "crash 2" would be one incident.
+    const crash = (project, n) => {
+      const word = ['alpha', 'bravo', 'charlie'][n - 1];
+      return { project, title: `Capped crash ${word}`, errorLog: `Error: capped ${word}\n    at ${word} (${word}.js:1:1)` };
+    };
+
+    resetNewBugCapForTests();
+    process.env.TELEMETRY_NEW_BUGS_PER_PROJECT_DAILY = '2';
+    process.env.TELEMETRY_NEW_BUGS_DAILY = '3';
+    const originalWarn = console.warn;
+    const warnings = [];
+    console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+      assert.equal((await report(crash('cap-a', 1))).status, 201);
+      assert.equal((await report(crash('cap-a', 2))).status, 201);
+
+      // Over the project's cap: refused, stored nowhere, logged and counted.
+      const overProject = await report(crash('cap-a', 3));
+      assert.equal(overProject.status, 429);
+      assert.equal(overProject.body.status, 'dropped');
+      assert.match(overProject.body.message, /for this project/);
+      // Widget feedback makes a new row too, so it takes a slot as well.
+      assert.equal((await report({ kind: 'feedback', project: 'cap-a', title: 'Feedback over cap' })).status, 429);
+      assert.equal(await Bug.countDocuments({ project: 'cap-a' }), 2);
+      assert.match(warnings.join('\n'), /new-bug cap reached \(project "cap-a"\)/);
+
+      // A repeat of a known crash is still counted, past the cap.
+      const repeat = await report(crash('cap-a', 1));
+      assert.equal(repeat.status, 200);
+      assert.equal(repeat.body.occurrences, 2);
+
+      // Another project has its own allowance, until the overall cap.
+      assert.equal((await report(crash('cap-b', 1))).status, 201);
+      const overTotal = await report(crash('cap-c', 1));
+      assert.equal(overTotal.status, 429);
+      assert.doesNotMatch(overTotal.body.message, /for this project/);
+      assert.equal(await Bug.countDocuments({ project: 'cap-c' }), 0);
+
+      assert.equal((await metrics()).newReportsDroppedToday, 3);
+    } finally {
+      console.warn = originalWarn;
+      restore('TELEMETRY_NEW_BUGS_PER_PROJECT_DAILY', saved.perProject);
+      restore('TELEMETRY_NEW_BUGS_DAILY', saved.total);
+      resetNewBugCapForTests();
+    }
   });
 
   it('reopens a resolved incident as a regression', async () => {

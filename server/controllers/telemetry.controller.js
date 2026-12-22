@@ -3,6 +3,7 @@ import Bug, { MAX_STATUS_HISTORY } from '../models/Bug.model.js';
 import { generateFingerprintV2 } from '../utils/fingerprint.util.js';
 import { clampString, toSafeText } from '../utils/sanitize.js';
 import { tryConsumeTelemetryAIBudget } from '../utils/aiBudget.js';
+import { tryTakeNewBugSlot } from '../utils/ingestCap.js';
 import { dispatchWebhookAlert } from '../services/webhook.service.js';
 import { queueAutoAnalysis } from '../services/autoAnalysis.service.js';
 import { logActivity } from '../services/audit.service.js';
@@ -204,10 +205,28 @@ const respondWithRepeat = async (res, { bug, isRegression }) => {
   });
 };
 
+// A new row from the public endpoint takes a slot in the daily cap
+// (utils/ingestCap.js). Returns the refusal to send, or null to go ahead.
+const refuseOverCap = (res, project) => {
+  const refusedBy = tryTakeNewBugSlot(project);
+  if (!refusedBy) return null;
+  return res.status(429).json({
+    success: false,
+    status: 'dropped',
+    message:
+      refusedBy === 'total'
+        ? 'The daily limit on new SDK reports has been reached. Repeats of known crashes are still counted.'
+        : 'The daily limit on new SDK reports for this project has been reached. Repeats of known crashes are still counted.',
+  });
+};
+
 // One stored bug per widget report. fingerprintVersion is set so the
 // fingerprint migration, which re-keys and merges SDK bugs below version 2,
 // leaves feedback alone; the null fingerprint keeps it out of the unique index.
 const createFeedback = async (res, report) => {
+  const refused = refuseOverCap(res, report.project);
+  if (refused) return refused;
+
   const { sdkVersion: _sdkVersion, error: _error, source: _source, ...stored } = report;
   const now = new Date();
   const bug = await Bug.create({
@@ -259,6 +278,10 @@ export const reportTelemetry = async (req, res, next) => {
 
     const repeat = await recordRepeat(fingerprint, report.breadcrumbs);
     if (repeat) return respondWithRepeat(res, repeat);
+
+    // Only a new incident is capped; the repeat above never is.
+    const refused = refuseOverCap(res, report.project);
+    if (refused) return refused;
 
     let newBug;
     try {

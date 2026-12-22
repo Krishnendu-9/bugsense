@@ -67,7 +67,7 @@ Uploads must be PNG, JPEG, GIF or WebP up to 5 MB, and their content must match:
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| POST | `/report` | SDK crash ingestion with fingerprint deduplication. A report with `kind: "feedback"` (the SDK widget) is filed as its own bug, tagged `feedback`, never merged | Public, rate limited; `X-BugSense-Key` when `TELEMETRY_INGEST_KEY` is set |
+| POST | `/report` | SDK crash ingestion with fingerprint deduplication. A report with `kind: "feedback"` (the SDK widget) is filed as its own bug, tagged `feedback`, never merged. A report that would create a new bug past the daily cap gets 429 with `status: "dropped"`; repeats are always counted | Public, rate limited; `X-BugSense-Key` when `TELEMETRY_INGEST_KEY` is set |
 
 ## Audit `/api/audit`
 

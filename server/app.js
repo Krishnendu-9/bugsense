@@ -19,6 +19,7 @@ import { errorHandler, notFound } from './middleware/error.middleware.js';
 import { UPLOADS_DIR } from './utils/uploads.js';
 import { getClientOrigins } from './utils/clientOrigins.js';
 import { parseTrustProxy } from './utils/trustProxy.js';
+import { newBugsDroppedToday } from './utils/ingestCap.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -133,6 +134,8 @@ export const createApp = () => {
           sdkIncidents,
           duplicatesMerged,
           dedupRate,
+          // New reports refused by the daily cap today (this process).
+          newReportsDroppedToday: newBugsDroppedToday(),
         },
       });
     } catch (err) {
