@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import useAuth from '../../hooks/useAuth.js';
 import api from '../../api/axios.js';
 import { SIGNUP_ROLE_OPTIONS } from '../../utils/constants.js';
+import { passwordFitsLimit } from '../../utils/helpers.js';
 
 export default function Register() {
   const { register: registerUser } = useAuth();
@@ -105,7 +106,7 @@ export default function Register() {
                   {...register('password', {
                     required: 'Password is required',
                     minLength: { value: 8, message: 'Password must be at least 8 characters' },
-                    maxLength: { value: 72, message: 'Password cannot exceed 72 characters' },
+                    validate: passwordFitsLimit,
                   })}
                   type={showPassword ? 'text' : 'password'}
                   className="input-field pl-9 pr-10"

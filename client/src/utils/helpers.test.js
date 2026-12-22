@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findRegressions, formatDuration, formatStatDuration, getApiOrigin, historyActor, shortFrame, getImageUrl, sanitizeHtml, statusOptionsFor, stripHtml, toCsvCell } from './helpers.js';
+import { findRegressions, formatDuration, formatStatDuration, getApiOrigin, historyActor, shortFrame, getImageUrl, passwordFitsLimit, sanitizeHtml, statusOptionsFor, stripHtml, toCsvCell } from './helpers.js';
 
 describe('sanitizeHtml', () => {
   it('removes scripts, event handlers and javascript: links', () => {
@@ -246,5 +246,16 @@ describe('historyActor', () => {
     expect(historyActor({ changedBy: 'u1' })).toBe('a team member');
     expect(historyActor({ kind: 'migration' })).toBe('Fingerprint migration');
     expect(historyActor({ kind: 'regression' })).toBe('Telemetry pipeline');
+  });
+});
+
+describe('passwordFitsLimit', () => {
+  it('counts UTF-8 bytes, as bcrypt does, not characters', () => {
+    expect(passwordFitsLimit('a'.repeat(72))).toBe(true);
+    expect(passwordFitsLimit('é'.repeat(36))).toBe(true);
+    // 37 characters, 74 bytes.
+    expect(passwordFitsLimit('é'.repeat(37))).toMatch(/at most 72 bytes/);
+    // 19 characters, 76 bytes.
+    expect(passwordFitsLimit('🔥'.repeat(19))).toMatch(/at most 72 bytes/);
   });
 });

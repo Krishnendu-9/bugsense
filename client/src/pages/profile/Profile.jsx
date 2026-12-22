@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 import useAuth from '../../hooks/useAuth.js';
 import api from '../../api/axios.js';
 import { RoleBadge } from '../../components/common/Badge.jsx';
-import { getInitials, formatDate, getImageUrl } from '../../utils/helpers.js';
+import { getInitials, formatDate, getImageUrl, passwordFitsLimit } from '../../utils/helpers.js';
 
 export default function Profile() {
   const { user, updateUser, replaceToken } = useAuth();
@@ -389,6 +389,7 @@ export default function Profile() {
                           value: 8,
                           message: 'Must be at least 8 characters',
                         },
+                        validate: passwordFitsLimit,
                       })}
                       className="input-field text-sm pr-10"
                       placeholder="Minimum 8 characters"

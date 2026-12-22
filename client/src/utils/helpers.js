@@ -188,6 +188,13 @@ export const downloadFile = (content, filename, type) => {
 
 export const isStaff = (user) => user?.role === 'admin' || user?.role === 'developer';
 
+// The server refuses passwords over bcrypt's 72-byte limit, counted in UTF-8
+// bytes: an accented letter is two, an emoji four. A React Hook Form `validate`
+// rule that mirrors it.
+export const passwordFitsLimit = (password = '') =>
+  new TextEncoder().encode(password).length <= 72 ||
+  'Password is too long: at most 72 bytes, which is fewer than 72 characters if it uses accented letters, other scripts or emoji';
+
 // A demo build (docker compose sets VITE_DEMO_MODE=true) may show the seeded
 // accounts' credentials. Any other build must not.
 export const isDemoMode = () => import.meta.env.VITE_DEMO_MODE === 'true';

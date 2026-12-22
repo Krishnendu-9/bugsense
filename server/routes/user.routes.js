@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
+import { newPasswordRule } from '../utils/password.js';
 import {
   getUserProfile,
   updateUserProfile,
@@ -30,11 +31,7 @@ router.put(
     body('name').optional().isString().trim().notEmpty().withMessage('Name cannot be empty')
       .isLength({ max: 60 }).withMessage('Name cannot exceed 60 characters'),
     body('currentPassword').optional().isString(),
-    body('newPassword')
-      .optional()
-      .isString()
-      .isLength({ min: 8, max: 72 })
-      .withMessage('New password must be 8 to 72 characters'),
+    newPasswordRule('newPassword', 'New password').optional(),
   ],
   updateUserProfile
 );

@@ -55,6 +55,38 @@ describe('auth', () => {
     assert.equal(res.status, 409);
   });
 
+  it('counts password length in bytes, as bcrypt does, at sign-up and on change', async () => {
+    const signUp = (suffix, password) =>
+      request.post('/api/auth/register').send({ name: 'Bytes', email: `bytes-${suffix}@test.dev`, password });
+
+    // 37 characters but 74 bytes: past bcrypt's 72, so it would be cut short.
+    const accented = 'é'.repeat(37);
+    const tooLong = await signUp('accented', accented);
+    assert.equal(tooLong.status, 400);
+    assert.match(tooLong.body.message, /^Password is too long: at most 72 bytes/);
+    // 10 emoji are 10 characters (20 UTF-16 units) but 40 bytes: fine.
+    assert.equal((await signUp('emoji', '🔥'.repeat(10))).status, 201);
+    assert.equal((await signUp('emoji-long', '🔥'.repeat(19))).status, 400, '76 bytes');
+    // Exactly 72 bytes is allowed, in ASCII and in two-byte letters alike.
+    assert.equal((await signUp('ascii-72', 'a'.repeat(72))).status, 201);
+    assert.equal((await signUp('ascii-73', 'a'.repeat(73))).status, 400);
+    const fits = 'é'.repeat(36);
+    assert.equal((await signUp('accented-72', fits)).status, 201);
+    assert.equal(
+      (await request.post('/api/auth/login').send({ email: 'bytes-accented-72@test.dev', password: fits })).status,
+      200
+    );
+
+    const session = await createUser(request);
+    const change = (newPassword) =>
+      request.put('/api/users/profile').set(auth(session)).send({ currentPassword: session.password, newPassword });
+    const refused = await change(accented);
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.message, /^New password is too long: at most 72 bytes/);
+    assert.equal((await change(fits)).status, 200);
+    assert.equal((await request.post('/api/auth/login').send({ email: session.email, password: fits })).status, 200);
+  });
+
   it('invalidates existing sessions when the password changes', async () => {
     const session = await createUser(request);
     const res = await request

@@ -8,7 +8,7 @@ in the `Authorization` header; *Staff* means the `developer` or `admin` role.
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
 | GET | `/config` | Public sign-up settings: `{ developerSignup }` | — |
-| POST | `/register` | Register new user (password 8-72 characters; `role: developer` only when developer sign-up is allowed) | — |
+| POST | `/register` | Register new user (password at least 8 characters and at most 72 bytes in UTF-8, bcrypt's limit; `role: developer` only when developer sign-up is allowed) | — |
 | POST | `/login` | Login, returns JWT | — |
 | GET | `/me` | Get current user | Bearer |
 
@@ -58,7 +58,7 @@ Uploads must be PNG, JPEG, GIF or WebP up to 5 MB, and their content must match:
 | PUT | `/:id/role` | Change a user's role (`reporter`, `developer`, `admin`); not your own. Closes that user's open sockets, which reconnect under the new role | Admin only |
 | GET | `/assignable` | Developers and admins a bug can be assigned to | Staff |
 | GET | `/profile` | Get current user profile | Bearer |
-| PUT | `/profile` | Update name / change password (8-72 characters; returns a fresh token; other sessions are revoked and their sockets closed) | Bearer |
+| PUT | `/profile` | Update name / change password (at least 8 characters, at most 72 bytes; returns a fresh token; other sessions are revoked and their sockets closed) | Bearer |
 | POST | `/avatar` | Upload profile avatar | Bearer |
 | PUT | `/webhooks` | Save Discord/Slack webhook settings. `alertOnCritical` and `alertOnRegression` must be booleans | Bearer |
 | POST | `/webhooks/test` | Send a test alert to a webhook | Bearer |
