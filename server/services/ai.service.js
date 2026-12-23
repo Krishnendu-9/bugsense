@@ -165,7 +165,10 @@ const HEURISTIC_RULES = [
       '1. Log the value and its `typeof` just before the call.\n2. Check the import matches how the module exports it.\n3. Guard the call until the value is set, e.g. `fn?.()`.',
   },
   {
-    test: /mongo|econnrefused|database/i,
+    // Connection and authentication failures only. A bare "mongo" also matches
+    // any stack through node_modules/mongoose, so a CastError, a validation
+    // error or a duplicate key would be read as the database being down.
+    test: /mongo\w*error\b[^\n]*(?:connection refused|econnrefused|authentication failed|bad auth|timed out)|mongo(?:ose)?(?:network|networktimeout|serverselection)error|econnrefused \S*:27017|server selection timed out|could not connect to any servers|querysrv e\w+/i,
     possibleCause:
       'Database connection refused or network socket timeout. The MongoDB daemon or Atlas cluster is either unreachable or rejecting authentication.',
     suggestedFix:

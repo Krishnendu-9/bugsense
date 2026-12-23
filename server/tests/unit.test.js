@@ -627,6 +627,18 @@ describe('getHeuristicAnalysis', () => {
     assert.match(causeOf('TypeError: Failed to fetch'), /never got a response/);
   });
 
+  it('reads only connection failures as a database outage', () => {
+    assert.match(causeOf('MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017'), /Database connection/);
+    assert.match(causeOf('MongooseServerSelectionError: Could not connect to any servers in your MongoDB Atlas cluster'), /Database connection/);
+    assert.match(causeOf('MongoServerError: bad auth : Authentication failed.'), /Database connection/);
+    assert.match(causeOf('MongoNetworkTimeoutError: connection 3 to 10.0.0.5:27017 timed out'), /Database connection/);
+    // Errors from a working database: every stack through Mongoose says "mongo".
+    const mongooseFrame = '\n    at model.Query.exec (/app/node_modules/mongoose/lib/query.js:4498:21)';
+    assert.match(causeOf(`CastError: Cast to ObjectId failed for value "abc" (type string) at path "_id" for model "Bug"${mongooseFrame}`), /Runtime exception/);
+    assert.match(causeOf(`ValidationError: User validation failed: email: Path \`email\` is required.${mongooseFrame}`), /Runtime exception/);
+    assert.match(causeOf('MongoServerError: E11000 duplicate key error collection: shop.users index: email_1'), /Runtime exception/);
+  });
+
   it('does not treat a log as a null dereference just because it says undefined', () => {
     assert.match(causeOf('ReferenceError: process is undefined in this bundle'), /Runtime exception/);
   });
