@@ -45,7 +45,7 @@ git clone https://github.com/krishnendu-9/bugsense.git
 cd bugsense
 docker compose up --build
 
-# in a second terminal, load 3 demo users, 4 sample bugs and a comment
+# in a second terminal, load 3 demo users, 7 sample bugs (3 from the SDK) and a comment
 docker compose exec server npm run seed
 ```
 

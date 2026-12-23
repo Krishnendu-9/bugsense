@@ -146,7 +146,8 @@ cd server
 npm run seed
 ```
 
-Creates three demo accounts, four sample bugs and one comment. Seeding **deletes all data**, so it
+Creates three demo accounts, seven sample bugs (four reported by people, three
+captured by the SDK) and one comment. Seeding **deletes all data**, so it
 refuses to run on a database that already has users; use `npm run seed:reset` to
 wipe and reseed deliberately.
 
