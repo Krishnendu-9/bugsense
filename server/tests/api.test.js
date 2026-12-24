@@ -1,5 +1,6 @@
-import { after, before, describe, it } from 'node:test';
+import { after, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import supertest from 'supertest';
@@ -46,6 +47,22 @@ describe('auth', () => {
       .send({ name: 'Mallory', email: 'mallory@test.dev', password: 'password123', role: 'admin' });
     assert.equal(res.status, 201);
     assert.equal(res.body.user.role, 'reporter');
+  });
+
+  it('runs bcrypt for an unknown email too, so timing does not reveal accounts', async () => {
+    const compare = mock.method(bcrypt, 'compare');
+    try {
+      const unknown = await request.post('/api/auth/login').send({ email: 'nobody@test.dev', password: 'password123' });
+      assert.equal(unknown.status, 401);
+      assert.equal(compare.mock.callCount(), 1);
+
+      const wrong = await request.post('/api/auth/login').send({ email: 'mallory@test.dev', password: 'not-it-123' });
+      assert.equal(wrong.status, 401);
+      assert.equal(compare.mock.callCount(), 2);
+      assert.equal(unknown.body.message, wrong.body.message);
+    } finally {
+      compare.mock.restore();
+    }
   });
 
   it('reports a duplicate email as 409', async () => {

@@ -22,6 +22,9 @@ export default defineConfig({
     // the same work 6 workers did in 66s, finished no sooner, and timed tests
     // out. Half the logical CPUs is the knee there and scales down on CI.
     maxWorkers: '50%',
+    // Only a guard against a hang. The 5s default failed rendering tests on a
+    // loaded machine (11 at once, each passing alone); none asserts on time.
+    testTimeout: 15_000,
     setupFiles: './src/test/setup.js',
     include: ['src/**/*.test.{js,jsx}'],
     css: false,

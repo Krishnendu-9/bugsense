@@ -182,6 +182,15 @@ tests run the real middleware stack against an in-memory MongoDB.
 
 - Uploads default to the server's local disk, which hosts like Render and Railway
   wipe on every redeploy. Set `CLOUDINARY_URL` to keep them in Cloudinary instead.
+- Screenshots, annotations and avatars are served without sign-in, from
+  `/uploads` or from Cloudinary's public URLs. What protects them is the
+  file name, which is random, so a file can't be found without its link; anyone
+  given a link can open it. The session token is a bearer header, which an
+  `<img>` request can't send, so closing this means signed, expiring URLs.
+- Sign-in answers a wrong email and a wrong password alike, and an unknown email
+  still runs one bcrypt comparison so the timing matches. Registration does say
+  "Email already in use", so it shows whether an email has an account; hiding
+  that needs email verification, which BugSense doesn't have (below).
 - The AI budgets and rate limits are per process, not shared across instances
   (a Redis store would fix this).
 - The Claude path (analysis, patches, post-mortems) is tested only against a
@@ -203,11 +212,17 @@ tests run the real middleware stack against an in-memory MongoDB.
   them would mean recording arrivals, e.g. a per-incident daily bucket
   incremented alongside `occurrences`, and would only cover crashes received
   after that change.
-- **Dependency advisories (reviewed 2026-12-23).** `npm audit --omit=dev` is
-  clean in `server/`. The full audit reports 2 moderate dev-only entries there,
-  both from **minimatch** through nodemon, and 2 low entries in `client/`, both
-  the same root advisory; both are accepted below. CI runs `npm audit` on every
+- **Dependency advisories (reviewed 2026-12-25).** The full `npm audit` is
+  clean in `server/`. `client/` reports 2 low entries, both the same root
+  advisory (quill), accepted below. CI runs `npm audit` on every
   push and weekly; see `.github/workflows/ci.yml` for the thresholds.
+  - *Fixed on 2026-12-25:* **minimatch** 10.2.6 (moderate, dev-only,
+    GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4), which came in through
+    nodemon. Its fixes are in minimatch 11, and nodemon 3.1.14, the latest,
+    requires `^10.2.1`, so nodemon was replaced by Node's own watch mode:
+    `npm run dev` is `node --watch-path=… server.js`. The paths are listed
+    because plain `--watch` follows imports into `node_modules`, and on Windows
+    it restarts when those files are merely read.
   - *Fixed on 2026-12-23*, after the weekly runs from 16 November failed on an
     unchanged lockfile:
     - **mongoose** 8.24.4 to 9.13.6 and **mongodb** 6.20.0 to 7.9.1 (critical),
@@ -224,7 +239,9 @@ tests run the real middleware stack against an in-memory MongoDB.
       Mongoose 9 removed from pre middleware, and `findOneAndUpdate` passes
       `returnDocument: 'after'` instead of the deprecated `new: true`.
       **mongodb-memory-server** moves to 12.1.0 for the same driver, and now
-      downloads MongoDB 8.3.16 for the tests; the Compose stack stays on
+      downloads MongoDB 8.3.16 for the tests (pinned in `server/package.json`
+      under `config.mongodbMemoryServer`; a large download the first time,
+      then cached); the Compose stack stays on
       `mongo:7.0`, which driver 7.9 supports.
     - Server runtime, within existing ranges: **engine.io** 6.6.13 and **ws**
       8.23.4 (high, DoS through an unhandled upgrade error, memory exhaustion,
@@ -277,7 +294,7 @@ tests run the real middleware stack against an in-memory MongoDB.
     (through jsdom), **zod** 4.6.7 (through eslint-plugin-react-hooks) and
     **postcss-selector-parser** 6.1.5 (through Tailwind 3; the fix was backported
     to 6.x, so no Tailwind 4 migration was needed). **braces** is still 3.0.3,
-    through nodemon and Tailwind, but `npm audit` no longer reports it; it was
+    through Tailwind (and nodemon, until 2026-12-25), but `npm audit` no longer reports it; it was
     accepted before, as dev-only and fed only our own glob patterns.
   - *Fixed on 2026-10-23*, all within existing semver ranges:
     - Server runtime: **proxy-addr** 2.0.8 (critical, IP spoofing through a
@@ -331,21 +348,6 @@ tests run the real middleware stack against an in-memory MongoDB.
       react-quill-new to 3.7.0, which resolves quill 2.0.2, whose formula and
       video `html()` are identical. It leaves the listed range without fixing
       anything.
-  - *Accepted on 2026-11-05, re-checked on 2026-12-23.* **minimatch** 10.2.6
-    (moderate, DoS through globparts amplification, GHSA-g3hv-75wg-m249, and
-    since December `minimatch.escape()` output that matches more or less than
-    its input, GHSA-c859-jr93-m5j4), dev-only, through nodemon: 2 entries.
-    - No upgrade path: the fixes are in minimatch 11.0.1 and 11.0.8, but
-      nodemon 3.1.14, the latest, requires `^10.2.1`. The only way to clear it is a downgrade:
-      nodemon 3.1.11 (November 2025) depends on minimatch 3.x, outside the
-      affected range. Pinning a dev tool to an older release to clear a
-      dev-only advisory is not worth it.
-    - Not reachable in anything BugSense ships: nodemon only runs `npm run dev`
-      on a developer's machine, the server image installs with
-      `npm ci --omit=dev`, and the patterns minimatch matches are nodemon's
-      own watch defaults (there is no nodemon config), not user input.
-    - It fails neither CI gate: the runtime audit omits dev dependencies, and
-      the full audit fails only on critical.
 - An SDK embedded from another origin without `crossorigin="anonymous"` misses
   unhandled fetch failures in Chromium-based browsers. The SDK calls the native
   `fetch` for the page, so the error is created inside the SDK's script; when

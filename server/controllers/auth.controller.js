@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { validationResult } from 'express-validator';
 import User from '../models/User.model.js';
 import generateToken from '../services/token.service.js';
@@ -70,6 +71,11 @@ export const register = async (req, res, next) => {
   }
 };
 
+// A sign-in for an email with no account still runs one bcrypt comparison,
+// against this hash, so it takes as long as a wrong password and the response
+// time does not reveal which emails have accounts. Same cost as User.model.js.
+export const DUMMY_PASSWORD_HASH = bcrypt.hashSync('no account has this password', 10);
+
 export const login = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -80,6 +86,7 @@ export const login = async (req, res, next) => {
 
   try {
     const user = await User.findOne({ email }).select('+password');
+    if (!user) await bcrypt.compare(String(password), DUMMY_PASSWORD_HASH);
     if (!user || !(await user.matchPassword(password))) {
       // Repeated failures against one account are the signal worth seeing in
       // the audit trail. The attempted password is never recorded.
