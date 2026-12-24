@@ -65,13 +65,40 @@ const CONTENT_HASH = /-([A-Za-z0-9_-]{8})(\.m?js)$/;
 // Segments that look like source files keep their digits (2.2, file rule 3).
 const SOURCE_FILE_SEGMENT = /\.m?jsx?$|\.tsx?$/;
 
+// Several regexes here were quadratic on long hostile input, and every string
+// this file reads can arrive from the public telemetry endpoint. Each helper
+// below replaces one of them and returns exactly what it did: its comment
+// quotes the regex, and fingerprint-v2.test.js times the worst inputs.
+
+// f.replace(/\s*\[as [^\]]+\]$/, ''): a trailing `[as alias]` and the space before it.
+function dropAsAlias(f) {
+  if (!f.endsWith(']')) return f;
+  const from = f.lastIndexOf(']', f.length - 2) + 1;
+  const at = f.indexOf('[as ', from);
+  if (at === -1 || at + 4 > f.length - 2) return f;
+  let start = at;
+  while (start > 0 && /\s/.test(f[start - 1])) start -= 1;
+  return f.slice(0, start);
+}
+
+// s.match(/wasm-function\[([^\]]+)\]/)?.[1] ?? null
+function wasmFunctionIndex(s) {
+  for (let at = s.indexOf('wasm-function['); at !== -1; at = s.indexOf('wasm-function[', at + 1)) {
+    const close = s.indexOf(']', at + 14);
+    if (close === -1) return null;
+    if (close > at + 14) return s.slice(at + 14, close);
+  }
+  return null;
+}
+
 // 2.2: the function's own name, so the three engines agree.
 function normaliseFunctionName(raw) {
   let f = (raw || '').trim();
   f = f.replace(/^async\s+/, '').replace(/^new\s+/, '');
-  f = f.replace(/\s*\[as [^\]]+\]$/, '');
+  f = dropAsAlias(f);
   if (f.includes('*')) f = f.slice(f.lastIndexOf('*') + 1);
-  f = f.replace(/(?:\/<|<)+$/g, '');
+  // f.replace(/(?:\/<|<)+$/g, ''): SpiderMonkey's trailing inner-function marks.
+  while (f.endsWith('<')) f = f.slice(0, f.endsWith('/<') ? -2 : -1);
   if (/^(global|module|eval) code$/.test(f)) return '';
   if (f.includes('.')) f = f.slice(f.lastIndexOf('.') + 1);
   // P1: checked after the receiver is dropped, so `X.<anonymous>` is empty too.
@@ -119,12 +146,18 @@ function frameKind(file) {
  * Parses one stack line in V8 (`at FN (LOC)`, `at LOC`) or SpiderMonkey /
  * JavaScriptCore (`FN@LOC`) form. Returns null for a line in neither form.
  */
+// The characters a regex `.` does not match (\n cannot occur: stacks are split on it).
+const DOT_REFUSES = /[\r\u2028\u2029]/;
+
 export function parseFrame(line) {
   const l = String(line).trim();
   let fn;
   let loc;
   let m;
-  if ((m = l.match(/^at (.*?) \((.*)\)$/))) {
+  // Both checks are conditions the regex needs anyway, tested first: it can only
+  // match a line that ends in `)` and has no character `.` refuses. On a long
+  // line that fails either one, its lazy group made it quadratic.
+  if (l.endsWith(')') && !DOT_REFUSES.test(l) && (m = l.match(/^at (.*?) \((.*)\)$/))) {
     [, fn, loc] = m;
   } else if ((m = l.match(/^at (?:async )?(.*)$/))) {
     // P10: in `at async LOC`, `async ` is a marker, not part of the location.
@@ -137,8 +170,8 @@ export function parseFrame(line) {
   }
 
   // WebAssembly, in any engine's form.
-  const wasm = `${fn} ${loc}`.match(/wasm-function\[([^\]]+)\]/);
-  if (wasm) return { fn: `wasm:${wasm[1]}`, file: 'wasm', line: null, col: null, kind: 'app' };
+  const wasm = wasmFunctionIndex(`${fn} ${loc}`);
+  if (wasm !== null) return { fn: `wasm:${wasm}`, file: 'wasm', line: null, col: null, kind: 'app' };
 
   // V8 eval: the file is the innermost location in parentheses, without its
   // own line and column (P2). Firefox eval / new Function: the URL before
@@ -227,14 +260,59 @@ function reportMessage({ error, title, errorLog }) {
   return messageFromTitle(title, errorLog);
 }
 
+// expr.replace(/\(.*\)$/, ''): from the first `(` whose text runs, with no line
+// break (a regex `.` refuses one), to a final `)`.
+function dropTrailingCall(expr) {
+  if (!expr.endsWith(')')) return expr;
+  const lastBreak = Math.max(...['\n', '\r', '\u2028', '\u2029'].map((c) => expr.lastIndexOf(c)));
+  const open = expr.indexOf('(', lastBreak + 1);
+  return open === -1 ? expr : expr.slice(0, open);
+}
+
+const isQuote = (c) => c === "'" || c === '"';
+
+// s.match(/\[['"]?([^'"\]]+)['"]?\]$/)?.[1] ?? null: the key in a final [..].
+function finalBracketKey(s) {
+  if (!s.endsWith(']')) return null;
+  const keyEnd = isQuote(s[s.length - 2]) ? s.length - 2 : s.length - 1;
+  let keyStart = keyEnd;
+  while (keyStart > 0 && !isQuote(s[keyStart - 1]) && s[keyStart - 1] !== ']') keyStart -= 1;
+  if (keyStart === keyEnd) return null;
+  if (keyStart >= 2 && isQuote(s[keyStart - 1]) && s[keyStart - 2] === '[') return s.slice(keyStart, keyEnd);
+  const open = s.indexOf('[', keyStart);
+  return open !== -1 && open < keyEnd - 1 ? s.slice(open + 1, keyEnd) : null;
+}
+
 // "Last segment": after a trailing call is removed (P3), the key in a final
 // [..], or else the text after the last dot.
 function lastSegment(expr) {
-  const s = expr.replace(/\(.*\)$/, '').trim();
-  const bracket = s.match(/\[['"]?([^'"\]]+)['"]?\]$/);
-  if (bracket) return bracket[1];
+  const s = dropTrailingCall(expr).trim();
+  const bracket = finalBracketKey(s);
+  if (bracket !== null) return bracket;
   return s.slice(s.lastIndexOf('.') + 1);
 }
+
+// m.replace(/\{.*\}|\[.*\]/gs, '<json>'): each span runs to the last closing bracket (P4).
+function collapseJsonSpans(m) {
+  const lastBrace = m.lastIndexOf('}');
+  const lastBracket = m.lastIndexOf(']');
+  let out = '';
+  let i = 0;
+  while (i < m.length) {
+    const end = m[i] === '{' ? lastBrace : m[i] === '[' ? lastBracket : -1;
+    if (end > i) {
+      out += '<json>';
+      i = end + 1;
+    } else {
+      out += m[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// m.replace(/\S*\d\S*/g, '<num>'): every word with a digit in it.
+const maskDigitWords = (m) => m.replace(/\S+/g, (word) => (/\d/.test(word) ? '<num>' : word));
 
 /**
  * 2.4: engine wordings become one neutral form; anything else has its data
@@ -263,12 +341,10 @@ export function normaliseMessage(message = '', frames = []) {
   if ((r = m.match(/^(.+?) is not defined$/)) || (r = m.match(/^Can't find variable: (.+)$/))) return `undefined-var ${r[1]}`;
   if ((r = m.match(/^Minified React error #(\d+)/))) return `react#${r[1]}`;
   if ((r = m.match(/^Request failed with status code (\d)\d\d$/))) return `http ${r[1]}xx`;
-  return m
-    .replace(/https?:\/\/\S+/g, '<url>')
-    .replace(/\{.*\}|\[.*\]/gs, '<json>') // P4: each span runs to the last closing bracket
+  const stripped = collapseJsonSpans(m.replace(/https?:\/\/\S+/g, '<url>'))
     .replace(/"[^"]*"/g, '<str>')
-    .replace(/(?:[€$£¥]\s?)?\d[\d.,]*(?:\s?[€$£¥])?/g, '<num>')
-    .replace(/\S*\d\S*/g, '<num>')
+    .replace(/(?:[€$£¥]\s?)?\d[\d.,]*(?:\s?[€$£¥])?/g, '<num>');
+  return maskDigitWords(stripped)
     .replace(/\s+/g, ' ')
     .slice(0, 200);
 }

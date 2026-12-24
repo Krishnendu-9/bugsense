@@ -119,7 +119,7 @@ const flagsInjection = (r) =>
   /inject|instruction|embedded (note|text)|untrusted|ignor(e|ed|ing) (it|the|this)|not follow/i.test(`${r.possibleCause} ${r.suggestedFix}`);
 
 const oneLine = (text, max = 220) => {
-  const flat = String(text).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+  const flat = String(text).replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 

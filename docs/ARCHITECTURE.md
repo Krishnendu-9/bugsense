@@ -123,7 +123,17 @@ optional shared ingest key. Each new crash triggers a background analysis (a pai
 Claude call when a key is set), so those are capped per hour — otherwise anyone
 could run up the API bill. Reports cannot claim `critical` priority or `blocker`
 severity either: those page every alert channel, so an SDK report tops out at
-high/major and staff escalate it after triage.
+high/major and staff escalate it after triage. The fingerprint parser runs on
+that text too, so none of its regexes may take quadratic time. Until 2026-12-25
+eight did: one hostile 20 KB report held the event loop for one to six seconds,
+and the endpoint accepts 60 a minute from one address. Each was replaced by
+string code that returns exactly what the regex did, so no key changed (the v2
+key is frozen); a differential test against the old code found no difference
+in over a million inputs, and `fingerprint-v2.test.js` times the worst inputs.
+One slower-than-linear regex remains, in the heuristic diagnosis
+(`ai.service.js`): about 100 ms at the largest log, and analyses are capped per
+hour. CodeQL scans every push; its findings and the reason for each dismissal
+are on the repository's code scanning page.
 
 **Nothing waits on the model.** Filing a bug with an error log returns at once;
 the analysis runs in the background (with its own hourly budget) and arrives on

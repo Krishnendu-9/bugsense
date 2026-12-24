@@ -520,3 +520,69 @@ describe('v1 key kept alongside v2', () => {
     assert.notEqual(generateFingerprintV2({ project: 'p', errorLog: log, title: 'Error: boom' }), generateFingerprint(log, 'Error: boom', 'p'));
   });
 });
+
+// Reports arrive from a public endpoint, so no stack line may take quadratic
+// time. Before the fix, each of these lines took seconds at this length; the
+// bound is generous so a slow CI machine cannot fail it, but a regression would.
+describe('parseFrame: hostile lines stay linear', () => {
+  const N = 40000;
+  const timed = (line) => {
+    const started = performance.now();
+    const result = parseFrame(line);
+    return { result, ms: performance.now() - started };
+  };
+
+  it('strips a long run of trailing < from a function name quickly', () => {
+    const { result, ms } = timed(`at f${'<'.repeat(N)}x (${BUNDLE}:1:1)`);
+    assert.ok(ms < 250, `took ${ms.toFixed(0)} ms`);
+    assert.equal(result.fn, `f${'<'.repeat(N)}x`);
+  });
+
+  it('gives up quickly on `at ... (` lines that never close, or close after a line break character', () => {
+    for (const line of [`at ${' ('.repeat(N / 2)}`, `at ${' ('.repeat(N / 2)}\r)`, `at ${' ('.repeat(N / 2)}\u2028)`]) {
+      const { ms } = timed(line);
+      assert.ok(ms < 250, `${JSON.stringify(line.slice(-3))}: took ${ms.toFixed(0)} ms`);
+    }
+  });
+
+  it('handles a long run of spaces before a missing `[as alias]`, and a wasm marker that never closes', () => {
+    for (const line of [`at x${' '.repeat(N)}y (${BUNDLE}:1:1)`, `at ${'wasm-function['.repeat(N / 14)} (${BUNDLE}:1:1)`]) {
+      const { ms } = timed(line);
+      assert.ok(ms < 250, `${JSON.stringify(line.slice(0, 20))}: took ${ms.toFixed(0)} ms`);
+    }
+    assert.equal(frame(`at Foo.bar [as baz] (${BUNDLE}:1:1)`).fn, 'bar');
+  });
+
+  it('still strips the trailing < and /< marks SpiderMonkey adds', () => {
+    assert.equal(frame(`f/<@${BUNDLE}:1:1`).fn, 'f');
+    assert.equal(frame(`f</</<@${BUNDLE}:1:1`).fn, 'f');
+    assert.equal(frame(`f//<@${BUNDLE}:1:1`).fn, 'f/');
+  });
+});
+
+// A title that is blank or starts with `at ` makes the key read its message from
+// the log's first line, which can be 20 KB, so the normaliser sees hostile text
+// at full length too. Each of these took seconds before the fix.
+describe('normaliseMessage: hostile messages stay linear', () => {
+  const N = 40000;
+  for (const [name, message] of [
+    ['an unclosed ( run before "is not a function"', `${'('.repeat(N)} is not a function`],
+    ['an unclosed [ run before "is not a function"', `x ${'['.repeat(N)} is not a function`],
+    ['an unclosed { run', '{'.repeat(N)],
+    ['a long word with no digit', 'a'.repeat(N)],
+    ['a run of quotes', '"'.repeat(N)],
+  ]) {
+    it(`handles ${name}`, () => {
+      const started = performance.now();
+      normaliseMessage(message);
+      const ms = performance.now() - started;
+      assert.ok(ms < 250, `took ${ms.toFixed(0)} ms`);
+    });
+  }
+
+  it('keeps the results the regexes gave', () => {
+    assert.equal(normaliseMessage("undefined is not an object (evaluating 'a.b['key']')"), 'nullish-read key');
+    assert.equal(normaliseMessage('o.items[0].load(x) is not a function'), 'not-function load');
+    assert.equal(normaliseMessage('Bad {"a": [1]} and [2] at v2 for $5'), 'Bad <json> and <json> at v<num> for <num>');
+  });
+});
