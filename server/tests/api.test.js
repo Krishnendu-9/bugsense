@@ -1650,6 +1650,57 @@ describe('status history kinds', () => {
   });
 });
 
+describe('regressions and releases', () => {
+  const report = (body) => request.post('/api/telemetry/report').send(body);
+  const crashIn = (name, release) =>
+    report({ title: `Error: ${name}`, errorLog: `Error: ${name}\n    at r (src/r.js:1:1)`, ...(release && { release }) });
+  const fixedBug = async (name, release) => {
+    const { bugId } = (await crashIn(name, release)).body;
+    await Bug.updateOne({ _id: bugId }, { status: 'resolved' });
+    return bugId;
+  };
+
+  it('counts a crash from a release already seen without reopening the bug', async () => {
+    const bugId = await fixedBug('old tab', '1.0.0');
+    await crashIn('old tab', '1.0.0');
+    const bug = await Bug.findById(bugId);
+    assert.equal(bug.status, 'resolved');
+    assert.equal(bug.occurrences, 2);
+  });
+
+  it('reopens once for a new release, which then counts as seen', async () => {
+    const bugId = await fixedBug('new build', '1.0.0');
+    await Promise.all(Array.from({ length: 5 }, () => crashIn('new build', '1.1.0')));
+    const bug = await Bug.findById(bugId);
+    assert.equal(bug.status, 'in-progress');
+    assert.equal(bug.statusHistory.filter((entry) => entry.kind === 'regression').length, 1);
+    assert.deepEqual([...bug.releases], ['1.0.0', '1.1.0']);
+  });
+
+  it('reopens when the report names no release', async () => {
+    const bugId = await fixedBug('unnamed', '1.0.0');
+    await crashIn('unnamed');
+    assert.equal((await Bug.findById(bugId)).status, 'in-progress');
+  });
+
+  it('notes each release an open bug is seen in, up to the cap', async () => {
+    const { bugId } = (await crashIn('many', 'r0')).body;
+    await Bug.updateOne({ _id: bugId }, { releases: Array.from({ length: 50 }, (_, i) => `r${i}`) });
+    await crashIn('many', 'r50');
+    await crashIn('many', 'r50');
+    const { releases } = await Bug.findById(bugId);
+    assert.equal(releases.length, 50);
+    assert.equal(releases.at(-1), 'r50');
+    assert.equal(releases.filter((r) => r === 'r50').length, 1);
+  });
+
+  it('ignores a release that is not a string', async () => {
+    const res = await report({ title: 'Error: odd release', errorLog: 'Error: odd release', release: { $ne: 1 } });
+    assert.equal(res.status, 201);
+    assert.deepEqual([...(await Bug.findById(res.body.bugId)).releases], []);
+  });
+});
+
 describe('merged bugs', () => {
   it('links a merged bug to the one it joined', async () => {
     const survivor = (await createBug(developer, { title: 'Survivor' })).body;

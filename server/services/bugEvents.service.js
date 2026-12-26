@@ -26,6 +26,7 @@ export const LIST_EXCLUDED_FIELDS = [
   'browserInfo',
   'componentStack',
   'errorMessage',
+  'releases',
 ];
 
 export const populateBug = (bug) => bug.populate(BUG_POPULATE);

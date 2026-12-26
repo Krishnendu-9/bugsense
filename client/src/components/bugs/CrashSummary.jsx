@@ -37,6 +37,11 @@ export default function CrashSummary({ bug }) {
           Last crash <span className="text-fg">{timeAgo(bug.lastSeenAt || bug.updatedAt)}</span>
         </span>
         {sdk && <span className="text-muted">Reported by the SDK</span>}
+        {bug.releases?.length > 0 && (
+          <span className="text-muted" title={`Seen in: ${bug.releases.join(', ')}`}>
+            Latest release <span className="font-mono text-fg break-all">{bug.releases.at(-1)}</span>
+          </span>
+        )}
         {bug.fingerprint && (
           <button
             type="button"

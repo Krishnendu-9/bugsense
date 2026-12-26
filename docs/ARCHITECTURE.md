@@ -105,6 +105,12 @@ is retried as a repeat. A regression is flipped with one conditional update, so
 it's recorded exactly once. The API tests fire eight reports concurrently to
 prove it.
 
+**An old build is not a regression.** After a fix ships, cached tabs keep running
+the broken build. Each bug keeps the releases it was seen in while open, and a
+fixed bug reopens only for a release not on that list, or for a report that names
+none ([SDK.md](SDK.md#releases-and-regressions)). Releases are compared by name,
+because build ids have no order.
+
 **Rich text is sanitised twice.** Descriptions are cleaned with `sanitize-html` on
 write and with DOMPurify before rendering. The server copy protects every
 consumer of the API; the client copy also covers records stored before

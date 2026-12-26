@@ -217,7 +217,23 @@ describe('BugSense SDK 1.4.0 payload', () => {
   it('states its version', async () => {
     const sdk = loadSdk();
     await sdk.captureError(new Error('boom'));
-    expect(lastReport().sdkVersion).toBe('1.5.0');
+    expect(lastReport().sdkVersion).toBe('1.6.0');
+  });
+
+  it('sends data-release when the tag sets it, and nothing otherwise', async () => {
+    await loadSdk().captureError(new Error('no release'));
+    expect(lastReport()).not.toHaveProperty('release');
+    window.BugSense.destroy();
+
+    const tag = document.createElement('script');
+    tag.setAttribute('data-release', '2.4.1');
+    document.head.appendChild(tag);
+    try {
+      await loadSdk().captureError(new Error('with release'));
+    } finally {
+      tag.remove();
+    }
+    expect(lastReport().release).toBe('2.4.1');
   });
 
   it('sends the error name and message as their own fields, and the stack as errorLog', async () => {

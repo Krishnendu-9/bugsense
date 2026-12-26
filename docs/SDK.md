@@ -14,6 +14,7 @@ up to `major`; escalation to critical/blocker is left to staff.
   data-api-url="https://your-bugsense-host"
   data-project="My Client App"
   data-key="your-ingest-key"
+  data-release="2.4.1"
   data-widget="true"
 ></script>
 ```
@@ -28,6 +29,7 @@ saying so.
 | `data-project` | `Production Web App` | Project name recorded on every incident |
 | `data-widget` | off | Set to `"true"` to add the floating "Report Bug" widget |
 | `data-key` | — | Ingest key, required when the server sets `TELEMETRY_INGEST_KEY`. It is visible in your page, so treat it as an identifier; `TELEMETRY_ALLOWED_ORIGINS` is what restricts who can report |
+| `data-release` | — | Your app's version or build id, up to 100 characters. It keeps old builds from reopening fixed bugs (below) |
 
 > **Upgrading from 1.4.0 or earlier:** the widget used to appear unless
 > `data-widget="false"` was set. From 1.5.0 it is off unless
@@ -61,6 +63,18 @@ From 1.4.0, reports also carry, alongside the title and stack:
 - for uncaught errors, the script file, line and column;
 - the component stack, if one was given;
 - the SDK version.
+
+## Releases and regressions
+
+A resolved or closed bug that crashes again is reopened as a regression. Without
+`data-release` that includes a browser tab still running last week's build. From
+1.6.0, set `data-release` to a value that changes with every deploy. A crash
+from a release the bug was already seen in is then counted but does not reopen
+it; a crash from any other release does.
+
+Releases are compared by name, not by order, and only the newest 50 are kept per
+bug. An old build that never reported the crash while the bug was open therefore
+still reopens it.
 
 ## Widget feedback is never merged
 

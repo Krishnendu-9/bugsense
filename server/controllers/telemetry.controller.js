@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import Bug, { MAX_STATUS_HISTORY } from '../models/Bug.model.js';
+import Bug, { MAX_RELEASES, MAX_STATUS_HISTORY } from '../models/Bug.model.js';
 import { generateFingerprintV2 } from '../utils/fingerprint.util.js';
 import { clampString, toSafeText } from '../utils/sanitize.js';
 import { tryConsumeTelemetryAIBudget } from '../utils/aiBudget.js';
@@ -35,6 +35,7 @@ const LIMITS = {
   filename: 2000,
   componentStack: 5000,
   sdkVersion: 32,
+  release: 100,
 };
 
 // The SDK 1.4.0 fields arrive from a public endpoint, so each is shape-checked:
@@ -142,6 +143,7 @@ const normalizeReport = (body = {}) => {
     },
     // Absent from older SDKs' reports, which therefore read as before.
     sdkVersion: stringOrEmpty(body.sdkVersion, LIMITS.sdkVersion),
+    release: stringOrEmpty(body.release, LIMITS.release).trim(),
     error: normalizeError(body.error),
     request: normalizeRequest(body.request),
     source: normalizeSource(body.source),
@@ -149,10 +151,19 @@ const normalizeReport = (body = {}) => {
   };
 };
 
-// Records one more occurrence of a known incident. Both updates are single
-// atomic statements, so concurrent reports never lose counts and a regression
+const FIXED_STATUSES = ['resolved', 'closed'];
+
+// Appends a release, keeping the newest MAX_RELEASES.
+const pushRelease = (release) => ({ releases: { $each: [release], $slice: -MAX_RELEASES } });
+
+// Records one more occurrence of a known incident. Each update is a single
+// atomic statement, so concurrent reports never lose counts and a regression
 // is flagged exactly once.
-const recordRepeat = async (fingerprint, breadcrumbs) => {
+//
+// A fixed bug reopens unless the report names a release the crash was already
+// seen in: that is an old build still running (a cached tab), so it is counted
+// and nothing more. A report without a release always reopens it.
+const recordRepeat = async (fingerprint, { breadcrumbs, release }) => {
   const now = new Date();
   const update = { $inc: { occurrences: 1 }, $set: { lastSeenAt: now } };
   if (breadcrumbs.length) update.$set.breadcrumbs = breadcrumbs;
@@ -161,7 +172,7 @@ const recordRepeat = async (fingerprint, breadcrumbs) => {
   if (!existing) return null;
 
   const regressed = await Bug.findOneAndUpdate(
-    { _id: existing._id, status: { $in: ['resolved', 'closed'] } },
+    { _id: existing._id, status: { $in: FIXED_STATUSES }, ...(release && { releases: { $ne: release } }) },
     {
       $set: { status: 'in-progress' },
       $push: {
@@ -175,12 +186,25 @@ const recordRepeat = async (fingerprint, breadcrumbs) => {
           // Keep the newest entries only (MAX_STATUS_HISTORY, in the model).
           $slice: -MAX_STATUS_HISTORY,
         },
+        ...(release && pushRelease(release)),
       },
     },
     { returnDocument: 'after' }
   );
 
-  return { bug: regressed || existing, isRegression: Boolean(regressed) };
+  if (regressed) return { bug: regressed, isRegression: true };
+
+  // A release new to an open bug. The filter repeats both conditions, so two
+  // reports at once add it once, and a bug resolved meanwhile is left alone.
+  if (release && !existing.releases.includes(release)) {
+    const noted = await Bug.findOneAndUpdate(
+      { _id: existing._id, status: { $nin: FIXED_STATUSES }, releases: { $ne: release } },
+      { $push: pushRelease(release) },
+      { returnDocument: 'after' }
+    );
+    if (noted) return { bug: noted, isRegression: false };
+  }
+  return { bug: existing, isRegression: false };
 };
 
 const respondWithRepeat = async (res, { bug, isRegression }) => {
@@ -227,12 +251,13 @@ const createFeedback = async (res, report) => {
   const refused = refuseOverCap(res, report.project);
   if (refused) return refused;
 
-  const { sdkVersion: _sdkVersion, error: _error, source: _source, ...stored } = report;
+  const { sdkVersion: _sdkVersion, error: _error, source: _source, release, ...stored } = report;
   const now = new Date();
   const bug = await Bug.create({
     ...stored,
     description: report.description || '',
     tags: ['feedback'],
+    releases: release ? [release] : [],
     source: 'sdk',
     fingerprint: null,
     fingerprintVersion: 2,
@@ -278,7 +303,7 @@ export const reportTelemetry = async (req, res, next) => {
     // source; older SDKs' reports go through its fallbacks.
     const fingerprint = generateFingerprintV2(report);
 
-    const repeat = await recordRepeat(fingerprint, report.breadcrumbs);
+    const repeat = await recordRepeat(fingerprint, report);
     if (repeat) return await respondWithRepeat(res, repeat);
 
     // Only a new incident is capped; the repeat above never is.
@@ -291,12 +316,13 @@ export const reportTelemetry = async (req, res, next) => {
       // sdkVersion is read, not stored; error is stored as its two fields; and
       // the SDK's `source` (where in a script the error was thrown) is stored
       // as errorLocation, since a bug's `source` says where the report came from.
-      const { sdkVersion: _sdkVersion, error, source: errorLocation, ...stored } = report;
+      const { sdkVersion: _sdkVersion, error, source: errorLocation, release, ...stored } = report;
       newBug = await Bug.create({
         ...stored,
         errorName: error ? error.name : null,
         errorMessage: error ? error.message : null,
         errorLocation,
+        releases: release ? [release] : [],
         // Empty when the SDK sent none. (Records created before this change
         // hold the old placeholder sentence; the client hides that one too.)
         description: report.description || '',
@@ -312,7 +338,7 @@ export const reportTelemetry = async (req, res, next) => {
       // Another request created this incident between our lookup and insert;
       // the unique index rejected the duplicate, so count this one as a repeat.
       if (err?.code === 11000) {
-        const raced = await recordRepeat(fingerprint, report.breadcrumbs);
+        const raced = await recordRepeat(fingerprint, report);
         if (raced) return await respondWithRepeat(res, raced);
       }
       throw err;

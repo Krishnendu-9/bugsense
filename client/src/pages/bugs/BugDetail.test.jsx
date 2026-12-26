@@ -180,6 +180,13 @@ describe('BugDetail layout', () => {
     expect(screen.queryByRole('heading', { name: 'Timeline' })).not.toBeInTheDocument();
   });
 
+  it('names the latest release the crash was seen in', async () => {
+    serve({ ...sdkBug(), releases: ['2.3.0', '2.4.1'] });
+    await renderDetail();
+    const banner = screen.getByRole('region', { name: 'Crash summary' });
+    expect(within(banner).getByText('2.4.1')).toBeInTheDocument();
+  });
+
   it('shows no description card for an SDK crash stored with an empty description', async () => {
     serve({ ...sdkBug(), description: '', tags: [] });
     await renderDetail();

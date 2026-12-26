@@ -1,11 +1,12 @@
 /**
- * BugSense Client SDK (v1.5.0): crash reporting, breadcrumbs and a feedback widget
+ * BugSense Client SDK (v1.6.0): crash reporting, breadcrumbs and a feedback widget
  * Embed in any website:
  * <script src="https://your-bugsense-host/sdk/bugsense.js"
  *         crossorigin="anonymous"
  *         data-api-url="https://your-bugsense-host"
  *         data-project="My Client App"
  *         data-key="optional-ingest-key"
+ *         data-release="optional-build-id"
  *         data-widget="true"></script>
  *
  * data-widget="true" adds the floating "Report Bug" button. Since 1.5.0 it is
@@ -48,10 +49,12 @@
   const apiUrl = (currentScript?.getAttribute('data-api-url') || 'http://localhost:5000').replace(/\/+$/, '');
   const project = currentScript?.getAttribute('data-project') || 'Production Web App';
   const ingestKey = currentScript?.getAttribute('data-key') || '';
+  // The host app's build, so the server can tell an old build from a regression.
+  const release = currentScript?.getAttribute('data-release') || '';
   // Opt-in: the widget is visible UI on someone else's site.
   const enableWidget = currentScript?.getAttribute('data-widget') === 'true';
 
-  const SDK_VERSION = '1.5.0';
+  const SDK_VERSION = '1.6.0';
   const MAX_BREADCRUMBS = 15;
   const MAX_TITLE_LENGTH = 200;
   // Below the server's 20,000 so the rest of a report fits in the body limit.
@@ -63,6 +66,7 @@
   const MAX_ERROR_NAME_LENGTH = 100;
   const MAX_ERROR_MESSAGE_LENGTH = 1000;
   const MAX_COMPONENT_STACK_LENGTH = 5000;
+  const MAX_RELEASE_LENGTH = 100;
   // The server keeps no more than these, so sending more only risks the body limit.
   const MAX_DESCRIPTION_LENGTH = 5000;
   const MAX_BREADCRUMB_DATA_LENGTH = 2000;
@@ -424,6 +428,7 @@
     const error = payload.error;
     const fullPayload = Object.assign({}, payload, {
       sdkVersion: SDK_VERSION,
+      release: release ? clamp(release, MAX_RELEASE_LENGTH) : undefined,
       title: clamp(scrubUrls(payload.title), MAX_TITLE_LENGTH),
       errorLog: payload.errorLog ? clamp(scrubUrls(payload.errorLog), MAX_ERROR_LOG_LENGTH) : payload.errorLog,
       description: payload.description ? clamp(scrubUrls(payload.description), MAX_DESCRIPTION_LENGTH) : payload.description,

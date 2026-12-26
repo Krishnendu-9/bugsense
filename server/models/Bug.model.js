@@ -132,6 +132,10 @@ const bugSchema = new mongoose.Schema(
     // P29): Mongoose fills defaults in when reading, so a bug stored before v2
     // must read as missing, which the migration treats as version 1.
     fingerprintVersion: { type: Number },
+    // Releases (the SDK's data-release) this crash was seen in while the bug was
+    // open, newest last. A crash from one of them after the bug is resolved is an
+    // old build still running, not a regression.
+    releases: { type: [String], default: [] },
     // The key a bug had before the migration re-keyed it (8.3).
     legacyFingerprint: { type: String, default: null },
     // Set on a bug the migration merged into another (8.3).
@@ -202,6 +206,9 @@ bugSchema.index(
 // entries are what the page and the 7-day trend read, so writers drop the
 // oldest beyond this many.
 export const MAX_STATUS_HISTORY = 200;
+
+// The newest releases kept per bug, so a sender inventing names cannot grow it.
+export const MAX_RELEASES = 50;
 
 const Bug = mongoose.model('Bug', bugSchema);
 export default Bug;
