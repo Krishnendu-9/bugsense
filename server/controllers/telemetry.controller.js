@@ -262,6 +262,8 @@ export const reportTelemetry = async (req, res, next) => {
     return res.status(400).json({ message: 'Title or errorLog is required for telemetry reporting' });
   }
 
+  // Every helper below is awaited, not just returned: Express 4 ignores a
+  // rejected handler, so an error that skips this try ends the process.
   try {
     const report = normalizeReport(req.body);
 
@@ -269,7 +271,7 @@ export const reportTelemetry = async (req, res, next) => {
     // report, not a crash: two people writing the same words are two reports,
     // and a "fixed" one coming back is not a regression. So it is never keyed
     // or merged. Older SDKs send no kind, and their widget reports still dedup.
-    if (req.body.kind === 'feedback') return createFeedback(res, report);
+    if (req.body.kind === 'feedback') return await createFeedback(res, report);
 
     // The v2 key (docs/fingerprint-eval-v2.md, section 2). It reads project,
     // title, errorLog, breadcrumbs and, from SDK 1.4.0, error, request and
@@ -277,7 +279,7 @@ export const reportTelemetry = async (req, res, next) => {
     const fingerprint = generateFingerprintV2(report);
 
     const repeat = await recordRepeat(fingerprint, report.breadcrumbs);
-    if (repeat) return respondWithRepeat(res, repeat);
+    if (repeat) return await respondWithRepeat(res, repeat);
 
     // Only a new incident is capped; the repeat above never is.
     const refused = refuseOverCap(res, report.project);
@@ -311,7 +313,7 @@ export const reportTelemetry = async (req, res, next) => {
       // the unique index rejected the duplicate, so count this one as a repeat.
       if (err?.code === 11000) {
         const raced = await recordRepeat(fingerprint, report.breadcrumbs);
-        if (raced) return respondWithRepeat(res, raced);
+        if (raced) return await respondWithRepeat(res, raced);
       }
       throw err;
     }

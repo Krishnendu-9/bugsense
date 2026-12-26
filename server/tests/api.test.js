@@ -1630,6 +1630,12 @@ describe('SDK widget feedback', () => {
     await report(crash);
     assert.equal((await report(crash)).body.status, 'deduplicated');
   });
+
+  it('refuses feedback with a blank title and keeps serving', async () => {
+    const refused = await report({ kind: 'feedback', title: '   ' });
+    assert.equal(refused.status, 400);
+    assert.equal((await report({ kind: 'feedback', title: 'Still here' })).status, 201);
+  });
 });
 
 describe('status history kinds', () => {
